@@ -1,6 +1,7 @@
 package app
 
 import (
+	"os"
 	"runtime"
 	"slices"
 	"strings"
@@ -31,6 +32,7 @@ type desk struct {
 	unwatch func() // stops the pointer's moves polling, nil while they don't
 	watched bool   // they poll
 	polling bool   // a poll is due
+	wayland bool   // GDK's global pointer position goes stale when it leaves
 }
 
 const (
@@ -44,8 +46,16 @@ const (
 // lyric window can let clicks through as it does on macOS and Windows.
 var deskHere = true
 
+// waylandSession says the desktop runs on Wayland. There GDK's global
+// pointer position is the last motion inside a window and stops updating
+// once the pointer leaves, so polling it can never see the pointer go. On
+// X11 the position is queried live and needs no help.
+func waylandSession() bool {
+	return os.Getenv("WAYLAND_DISPLAY") != "" || os.Getenv("XDG_SESSION_TYPE") == "wayland"
+}
+
 func newDesk(a *app) *desk {
-	d := &desk{a: a}
+	d := &desk{a: a, wayland: waylandSession()}
 	wa := mygo.Screen.PrimaryDisplay().WorkArea
 	d.win = mygo.NewWindow(mygo.WindowOptions{
 		Title:         l10n.T("桌面歌词"),
@@ -145,21 +155,13 @@ func (d *desk) poll() {
 	if d.win == nil || !d.a.deskShown() {
 		return
 	}
-	pt := mygo.Screen.CursorScreenPoint()
+	locked := d.a.settings.DeskLocked
 	b := d.win.Bounds()
-	x, y := float32(pt.X-b.X), float32(pt.Y-b.Y)
-	inside := x >= 0 && y >= 0 && x < float32(b.Width) && y < float32(b.Height)
-	if inside != d.hover {
-		d.hover = inside
-		d.win.Invalidate()
-	}
 	const half = (deskTool + 16) / 2 // the key's button and a little more
-	onKey := inside && abs32(x-float32(b.Width)/2) <= half && abs32(y-deskTop-deskTool/2) <= half
 	if runtime.GOOS == "linux" {
 		// Linux shapes the input region: only the unlock key takes clicks
 		// while locked, the rest lets them through to the window beneath.
 		// It is set on the lock change, not on each pointer move.
-		locked := d.a.settings.DeskLocked
 		if locked != d.region {
 			d.region = locked
 			if locked {
@@ -171,9 +173,28 @@ func (d *desk) poll() {
 				d.win.SetInputRegion(nil)
 			}
 		}
-	} else if pass := d.a.settings.DeskLocked && !onKey; pass != d.passing {
-		d.passing = pass
-		d.win.SetIgnoreMouseEvents(pass)
+	}
+	if d.wayland && !locked {
+		// The engine sees the pointer enter and leave this window on
+		// Wayland; the view reads its live hover to show the controls.
+		// GDK's global position here is the last motion inside and never
+		// changes after the pointer leaves, so polling it would leave the
+		// controls showing for good. There is nothing to poll in this case.
+		return
+	}
+	pt := mygo.Screen.CursorScreenPoint()
+	x, y := float32(pt.X-b.X), float32(pt.Y-b.Y)
+	inside := x >= 0 && y >= 0 && x < float32(b.Width) && y < float32(b.Height)
+	if inside != d.hover {
+		d.hover = inside
+		d.win.Invalidate()
+	}
+	onKey := inside && abs32(x-float32(b.Width)/2) <= half && abs32(y-deskTop-deskTool/2) <= half
+	if runtime.GOOS != "linux" {
+		if pass := locked && !onKey; pass != d.passing {
+			d.passing = pass
+			d.win.SetIgnoreMouseEvents(pass)
+		}
 	}
 	// Over it, poll for the pointer leaving; without the system telling of
 	// its moves, poll all along.
@@ -200,6 +221,17 @@ func (d *desk) view(c *ui.Context) {
 	locked := a.settings.DeskLocked
 	quick := ui.Animation{Duration: 180 * time.Millisecond}
 	stage := ui.Box(c).Fill()
+	if d.wayland && !locked {
+		// On Wayland GDK freezes the global pointer position at the last
+		// motion inside this window, so a poll cannot see the pointer
+		// leave. The engine gets the real enter and leave events: ask it
+		// for the live hover, which rebuilds the view as the pointer
+		// comes and goes. Locked, the input region gives all but the key
+		// to the windows beneath, so the engine cannot see a pointer
+		// over the lyrics; there the polled position still applies.
+		_, _, over := stage.PointerPosition()
+		d.hover = over
+	}
 	pane := stage.AnimateTo("pane", b2f(d.hover && !locked), quick)
 	key := stage.AnimateTo("key", b2f(d.hover && locked), quick)
 	if !locked {

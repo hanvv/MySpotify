@@ -112,6 +112,33 @@ func TestDeskSettings(t *testing.T) {
 	}
 }
 
+// On Wayland GDK's global pointer position freezes at the last motion
+// inside the window and never updates once the pointer leaves. The controls
+// must follow the toolkit's live hover, which gets the real enter/leave
+// events, instead of a polled position that cannot see the pointer go.
+func TestDeskWaylandHover(t *testing.T) {
+	a, _, _ := playingApp()
+	a.settings.DeskLyrics = true
+	d := &desk{a: a, wayland: true}
+	a.desk = d
+	tt := ui.NewTester(d.view, deskW, deskH)
+	tt.Frame()
+
+	tt.Move(deskW/2, deskTop+deskTool/2)
+	tt.Frame()
+	if !d.hover {
+		t.Fatal("pointer over the lyrics, not hovered")
+	}
+
+	// GDK would still report the position above; the engine's live hover
+	// clears it so the controls hide as the pointer leaves.
+	tt.Move(-10, -10)
+	tt.Frame()
+	if d.hover {
+		t.Fatal("pointer gone, still hovered")
+	}
+}
+
 // deskApp is an app playing a song with lyrics and its desktop lyrics, the
 // pointer over them.
 func deskApp(t *testing.T) (*app, *desk, *ui.Tester) {
