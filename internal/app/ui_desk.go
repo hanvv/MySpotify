@@ -360,7 +360,7 @@ func (d *desk) row(c *ui.Context, row deskRow, fade deskFade, motion deskMotion,
 		aa, _ := c.MeasureText(0, ui.Span{Text: "aa", Size: size, Weight: 800})
 		asa, _ := c.MeasureText(0, ui.Span{Text: "a a", Size: size, Weight: 800})
 		for i, wd := range row.words {
-			e := deskShadow(ui.Text(c.Key(deskBit{row.line, row.text, i}), wd.Text).FontSize(size).FontWeight(800).TextColor(row.color(i)).SingleLine().PassThrough())
+			e := deskShadow(ui.Text(c.Key(deskBit{row.line, row.text, i}), wd.Text).FontSize(size).FontWeight(800).TextColor(row.color(i)).NoWrap().PassThrough())
 			if strings.HasSuffix(wd.Text, " ") {
 				e.Margin(0, asa-aa, 0, 0)
 			}
@@ -368,7 +368,7 @@ func (d *desk) row(c *ui.Context, row deskRow, fade deskFade, motion deskMotion,
 		}
 	case row.text != "":
 		size = fitFont(c, row.text, size, 600, width)
-		e := deskShadow(ui.Text(c.Key(deskBit{row.line, row.text, -1}), row.text).FontSize(size).FontWeight(600).TextColor(white.Alpha(0.78)).SingleLine().PassThrough())
+		e := deskShadow(ui.Text(c.Key(deskBit{row.line, row.text, -1}), row.text).FontSize(size).FontWeight(600).TextColor(white.Alpha(0.78)).NoWrap().PassThrough())
 		motion.style(fade, e, fade.n/2, 0)
 	default:
 		_, h := c.MeasureText(0, ui.Span{Text: "一", Size: size, Weight: 800})
