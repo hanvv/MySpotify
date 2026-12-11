@@ -226,10 +226,12 @@ func (d *desk) view(c *ui.Context) {
 		// motion inside this window, so a poll cannot see the pointer
 		// leave. The engine gets the real enter and leave events: ask it
 		// for the live hover, which rebuilds the view as the pointer
-		// comes and goes. Locked, the input region gives all but the key
-		// to the windows beneath, so the engine cannot see a pointer
-		// over the lyrics; there the polled position still applies.
-		_, _, over := stage.PointerPosition()
+		// comes and goes. Ask the root, not the stage: asking an element
+		// marks it a pointer tracker, and the stage is the drag handle
+		// the window moves by. Locked, the input region gives all but
+		// the key to the windows beneath, so the polled position still
+		// applies.
+		_, _, over := c.Root().PointerPosition()
 		d.hover = over
 	}
 	pane := stage.AnimateTo("pane", b2f(d.hover && !locked), quick)
