@@ -174,12 +174,13 @@ func (d *desk) poll() {
 			}
 		}
 	}
-	if d.wayland && !locked {
+	if d.wayland {
 		// The engine sees the pointer enter and leave this window on
-		// Wayland; the view reads its live hover to show the controls.
-		// GDK's global position here is the last motion inside and never
-		// changes after the pointer leaves, so polling it would leave the
-		// controls showing for good. There is nothing to poll in this case.
+		// Wayland; the view reads its live hover to show the controls,
+		// locked or not (locked, the input region is the key's, so the
+		// pointer is seen over the key). GDK's global position here is the
+		// last motion inside and never changes after the pointer leaves,
+		// so polling it would leave them showing for good.
 		return
 	}
 	pt := mygo.Screen.CursorScreenPoint()
@@ -221,16 +222,14 @@ func (d *desk) view(c *ui.Context) {
 	locked := a.settings.DeskLocked
 	quick := ui.Animation{Duration: 180 * time.Millisecond}
 	stage := ui.Box(c).Fill()
-	if d.wayland && !locked {
+	if d.wayland {
 		// On Wayland GDK freezes the global pointer position at the last
 		// motion inside this window, so a poll cannot see the pointer
 		// leave. The engine gets the real enter and leave events: ask it
 		// for the live hover, which rebuilds the view as the pointer
-		// comes and goes. Ask the root, not the stage: asking an element
-		// marks it a pointer tracker, and the stage is the drag handle
-		// the window moves by. Locked, the input region gives all but
-		// the key to the windows beneath, so the polled position still
-		// applies.
+		// comes and goes. Locked, the input region leaves the key alone
+		// taking clicks, so the pointer is seen over the key only, and
+		// that is where the key comes up.
 		_, _, over := c.Root().PointerPosition()
 		d.hover = over
 	}

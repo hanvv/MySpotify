@@ -156,6 +156,37 @@ func deskApp(t *testing.T) (*app, *desk, *ui.Tester) {
 	return a, d, tt
 }
 
+// Locked on Wayland, the input region is the key's, and the engine's hover
+// is the only live one: the key shows as the pointer comes over it, and
+// not with the pointer elsewhere, where a frozen global position had left
+// it showing for good.
+func TestDeskLockedKeyHovers(t *testing.T) {
+	a, _, _ := playingApp()
+	a.settings.DeskLyrics = true
+	d := &desk{a: a, wayland: true}
+	a.desk = d
+	tt := ui.NewTester(d.view, deskW, deskH)
+	tt.Frame()
+	a.settings.DeskLocked = true
+
+	tt.Move(-10, -10)
+	tt.Advance(time.Second)
+	tt.Frame()
+	if err := tt.Click("解锁桌面歌词"); err == nil {
+		t.Fatal("pointer away, the key still shows")
+	}
+
+	tt.Move(deskW/2, deskTop+deskTool/2)
+	tt.Advance(time.Second)
+	tt.Frame()
+	if err := tt.Click("解锁桌面歌词"); err != nil {
+		t.Fatal(err)
+	}
+	if a.settings.DeskLocked {
+		t.Fatal("not unlocked")
+	}
+}
+
 // The pointer over the lyrics brings up the lock, which leaves only the key
 // that unlocks them, and the button that closes them.
 func TestDeskLockAndClose(t *testing.T) {
